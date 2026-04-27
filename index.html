@@ -1,0 +1,292 @@
+import React, { useState } from 'react';
+import { Calendar, MapPin, Plane, DollarSign, FileText, Backpack, Plus, X, Users, Cloud, ExternalLink } from 'lucide-react';
+import { PieChart, Pie, Cell, ResponsiveContainer } from 'recharts';
+
+const TokyoTripPlanner = () => {
+  const [activeTab, setActiveTab] = useState('itinerary');
+  const [selectedDay, setSelectedDay] = useState(1);
+  const [collaborators, setCollaborators] = useState([
+    { id: 1, name: '旅行主辦者', color: '#c41e3a' }
+  ]);
+  const [newCollaborator, setNewCollaborator] = useState('');
+  
+  // 1. 年份改為 2026 年
+  const tripDates = [
+    '2026-06-06', '2026-06-07', '2026-06-08', '2026-06-09',
+    '2026-06-10', '2026-06-11', '2026-06-12', '2026-06-13'
+  ];
+
+  const [itinerary, setItinerary] = useState(
+    tripDates.map((date, idx) => ({
+      id: idx + 1,
+      day: idx + 1,
+      date: date,
+      weather: '晴',
+      suggestion: '輕便衣物',
+      activities: []
+    }))
+  );
+
+  const [bookings, setBookings] = useState({
+    flights: [],
+    transport: [],
+    accommodation: [],
+    restaurants: [],
+    insurance: []
+  });
+
+  const [expenses, setExpenses] = useState([]);
+  const [currency, setCurrency] = useState('TWD');
+  const [splitRecords, setSplitRecords] = useState([]);
+  const [notes, setNotes] = useState('');
+  
+  const [checklist, setChecklist] = useState({
+    '必帶': [
+      { id: 1, text: '護照', checked: false },
+      { id: 2, text: '駕照譯本', checked: false }
+    ],
+    '電子': [
+      { id: 3, text: '充電器', checked: false },
+      { id: 4, text: '手機', checked: false },
+      { id: 5, text: '相機', checked: false },
+      { id: 6, text: 'ESIM', checked: false }
+    ],
+    '衣物': [
+      { id: 7, text: '睡衣', checked: false },
+      { id: 8, text: '貼身衣物', checked: false },
+      { id: 9, text: '襪子', checked: false },
+      { id: 10, text: '帽子', checked: false },
+      { id: 11, text: '拖鞋', checked: false }
+    ],
+    '保養': [
+      { id: 12, text: '防曬乳', checked: false },
+      { id: 13, text: '卸妝品', checked: false },
+      { id: 14, text: '太陽眼鏡', checked: false },
+      { id: 15, text: '隱形眼鏡', checked: false }
+    ],
+    '其他': [
+      { id: 16, text: '衛生紙', checked: false },
+      { id: 17, text: '保溫壺', checked: false }
+    ]
+  });
+
+  const [selectedCategory, setSelectedCategory] = useState('必帶');
+  const currentItinerary = itinerary[selectedDay - 1];
+
+  // Helper functions
+  const addActivity = (dayId, title, time, location) => {
+    setItinerary(itinerary.map(day => 
+      day.id === dayId 
+        ? {
+            ...day,
+            activities: [...day.activities, {
+              id: Date.now(),
+              time, title, location,
+              addedBy: collaborators[0].name
+            }]
+          }
+        : day
+    ));
+  };
+
+  const removeActivity = (dayId, activityId) => {
+    setItinerary(itinerary.map(day =>
+      day.id === dayId
+        ? { ...day, activities: day.activities.filter(a => a.id !== activityId) }
+        : day
+    ));
+  };
+
+  const addChecklistItem = (category, text) => {
+    if (!text.trim()) return;
+    setChecklist({
+      ...checklist,
+      [category]: [...checklist[category], { id: Date.now(), text, checked: false }]
+    });
+  };
+
+  const toggleChecklistItem = (category, id) => {
+    setChecklist({
+      ...checklist,
+      [category]: checklist[category].map(item =>
+        item.id === id ? {...item, checked: !item.checked} : item
+      )
+    });
+  };
+
+  const removeChecklistItem = (category, id) => {
+    setChecklist({
+      ...checklist,
+      [category]: checklist[category].filter(item => item.id !== id)
+    });
+  };
+
+  const generateGoogleMapsLink = (location) => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(location)}`;
+
+  return (
+    <div className="tokyo-planner">
+      <style>{`
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+        .tokyo-planner { min-height: 100vh; background: linear-gradient(135deg, #fff5f5 0%, #ffe8e8 100%); color: #2d3748; padding-bottom: 3rem; }
+        .header { background: linear-gradient(135deg, #c41e3a 0%, #a01b30 100%); color: white; padding: 2rem 1rem; text-align: center; box-shadow: 0 4px 12px rgba(196, 30, 58, 0.3); border-bottom: 3px solid #8b1628; margin-bottom: 2rem; }
+        .header h1 { font-size: 2.5rem; font-weight: 700; letter-spacing: 2px; }
+        .container { max-width: 1200px; margin: 0 auto; padding: 0 1rem; display: flex; flex-direction: column; gap: 2rem; }
+        .content { background: white; border-radius: 12px; padding: 2rem; box-shadow: 0 2px 12px rgba(196, 30, 58, 0.08); min-height: 400px; }
+        
+        /* 標籤頁與夥伴區域移至下方 */
+        .bottom-controls { display: flex; flex-direction: column; gap: 1.5rem; margin-top: 1rem; }
+        .tabs { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 0.5rem; background: white; padding: 1rem; border-radius: 12px; box-shadow: 0 2px 8px rgba(196, 30, 58, 0.1); }
+        .tab-btn { padding: 0.8rem; border: 2px solid #e5e7eb; background: white; border-radius: 8px; cursor: pointer; font-weight: 600; display: flex; align-items: center; justify-content: center; gap: 0.5rem; color: #6b7280; transition: all 0.2s; }
+        .tab-btn.active { background: #c41e3a; color: white; border-color: #c41e3a; }
+        
+        .collaborators-section { background: white; border-radius: 12px; padding: 1.5rem; box-shadow: 0 2px 8px rgba(196, 30, 58, 0.1); border-left: 4px solid #c41e3a; }
+        .collaborators-list { display: flex; gap: 1rem; flex-wrap: wrap; margin-bottom: 1rem; }
+        .collaborator-badge { display: flex; align-items: center; gap: 0.5rem; padding: 0.5rem 1rem; border-radius: 20px; background: #f9f5f5; border: 2px solid; font-size: 0.9rem; font-weight: 600; }
+        .add-collaborator { display: flex; gap: 0.5rem; }
+        .add-collaborator input { flex: 1; padding: 0.5rem 1rem; border: 2px solid #e5e7eb; border-radius: 6px; }
+        .add-collaborator button { padding: 0.5rem 1rem; background: #c41e3a; color: white; border: none; border-radius: 6px; cursor: pointer; }
+
+        .date-tabs { display: flex; gap: 0.5rem; overflow-x: auto; padding-bottom: 1rem; margin-bottom: 1.5rem; border-bottom: 2px solid #ffe8e8; }
+        .date-tab { padding: 0.75rem 1.25rem; border: 2px solid #e5e7eb; background: white; border-radius: 8px; cursor: pointer; font-weight: 600; white-space: nowrap; color: #6b7280; }
+        .date-tab.active { background: #c41e3a; color: white; border-color: #c41e3a; }
+        .day-card { background: linear-gradient(135deg, #fff9f9 0%, #ffe8ec 100%); border-left: 4px solid #c41e3a; padding: 1.5rem; border-radius: 8px; }
+        .activity-item { background: white; padding: 1rem; margin-bottom: 0.8rem; border-left: 3px solid #e67b88; border-radius: 4px; display: flex; justify-content: space-between; }
+        .input-group { display: flex; gap: 0.5rem; margin-top: 1rem; flex-wrap: wrap; }
+        .input-group input { flex: 1; padding: 0.6rem; border: 1px solid #ddd; border-radius: 4px; }
+        .input-group button { background: #c41e3a; color: white; border: none; padding: 0.6rem 1rem; border-radius: 4px; cursor: pointer; }
+        .section-title { font-size: 1.3rem; font-weight: 700; color: #c41e3a; margin-bottom: 1.5rem; border-bottom: 2px solid #c41e3a; padding-bottom: 0.5rem; }
+        .checklist-item { display: flex; align-items: center; gap: 1rem; padding: 0.8rem; background: #f9fafb; border-radius: 6px; margin-bottom: 0.5rem; }
+        .checklist-item.completed { opacity: 0.5; text-decoration: line-through; }
+      `}</style>
+
+      <div className="header">
+        <h1>🌸 東隆東隆東京 2026 🗾</h1>
+      </div>
+
+      <div className="container">
+        {/* 主要內容顯示區 */}
+        <div className="content">
+          {activeTab === 'itinerary' && (
+            <div>
+              <h2 className="section-title">📅 每日行程</h2>
+              <div className="date-tabs">
+                {tripDates.map((date, idx) => (
+                  <button key={idx} className={`date-tab ${selectedDay === idx + 1 ? 'active' : ''}`} onClick={() => setSelectedDay(idx + 1)}>
+                    第{idx + 1}天<br/>{date.substring(5)}
+                  </button>
+                ))}
+              </div>
+              <div className="day-card">
+                <h3>{currentItinerary.date}</h3>
+                <div style={{ margin: '1rem 0' }}>
+                  {currentItinerary.activities.map(act => (
+                    <div key={act.id} className="activity-item">
+                      <div><strong>{act.time}</strong> - {act.title} (@{act.location})</div>
+                      <button onClick={() => removeActivity(currentItinerary.id, act.id)}><X size={14}/></button>
+                    </div>
+                  ))}
+                </div>
+                <div className="input-group">
+                  <input type="text" placeholder="時間" id="new-time" />
+                  <input type="text" placeholder="活動" id="new-title" />
+                  <input type="text" placeholder="地點" id="new-loc" />
+                  <button onClick={() => {
+                    const t = document.getElementById('new-time').value;
+                    const title = document.getElementById('new-title').value;
+                    const loc = document.getElementById('new-loc').value;
+                    if(t && title) addActivity(currentItinerary.id, title, t, loc);
+                  }}><Plus size={18}/></button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {activeTab === 'checklist' && (
+            <div>
+              <h2 className="section-title">🎒 行前準備</h2>
+              <select className="tab-btn" value={selectedCategory} onChange={(e) => setSelectedCategory(e.target.value)} style={{marginBottom: '1rem', width: '200px'}}>
+                {Object.keys(checklist).map(cat => <option key={cat} value={cat}>{cat}</option>)}
+              </select>
+              {checklist[selectedCategory].map(item => (
+                <div key={item.id} className={`checklist-item ${item.checked ? 'completed' : ''}`}>
+                  <input type="checkbox" checked={item.checked} onChange={() => toggleChecklistItem(selectedCategory, item.id)} />
+                  <span>{item.text}</span>
+                  <button style={{marginLeft: 'auto'}} onClick={() => removeChecklistItem(selectedCategory, item.id)}><X size={14}/></button>
+                </div>
+              ))}
+            </div>
+          )}
+          
+          {activeTab === 'notes' && (
+            <div>
+              <h2 className="section-title">📝 旅遊備註</h2>
+              <textarea 
+                style={{ width: '100%', height: '300px', padding: '1rem', borderRadius: '8px', border: '1px solid #ddd' }}
+                placeholder="在此輸入重要資訊..."
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
+              />
+            </div>
+          )}
+
+          {/* 其他 Tab 內容可依此類推簡化... */}
+          {(activeTab === 'bookings' || activeTab === 'finance') && (
+            <div style={{ textAlign: 'center', padding: '3rem', color: '#999' }}>功能開發中...</div>
+          )}
+        </div>
+
+        {/* 2. 選項分類與夥伴區域移至下方 */}
+        <div className="bottom-controls">
+          <div className="tabs">
+            <button className={`tab-btn ${activeTab === 'itinerary' ? 'active' : ''}`} onClick={() => setActiveTab('itinerary')}>
+              <Calendar size={18} /> 行程
+            </button>
+            <button className={`tab-btn ${activeTab === 'bookings' ? 'active' : ''}`} onClick={() => setActiveTab('bookings')}>
+              <Plane size={18} /> 預約
+            </button>
+            <button className={`tab-btn ${activeTab === 'finance' ? 'active' : ''}`} onClick={() => setActiveTab('finance')}>
+              <DollarSign size={18} /> 財務
+            </button>
+            <button className={`tab-btn ${activeTab === 'notes' ? 'active' : ''}`} onClick={() => setActiveTab('notes')}>
+              <FileText size={18} /> 備註
+            </button>
+            <button className={`tab-btn ${activeTab === 'checklist' ? 'active' : ''}`} onClick={() => setActiveTab('checklist')}>
+              <Backpack size={18} /> 準備
+            </button>
+          </div>
+
+          <div className="collaborators-section">
+            <h3 style={{ marginBottom: '1rem', color: '#c41e3a', fontSize: '1rem' }}>
+              <Users size={18} style={{ display: 'inline', marginRight: '0.5rem' }} />
+              旅遊夥伴
+            </h3>
+            <div className="collaborators-list">
+              {collaborators.map(collab => (
+                <div key={collab.id} className="collaborator-badge" style={{ borderColor: collab.color }}>
+                  {collab.name}
+                </div>
+              ))}
+            </div>
+            <div className="add-collaborator">
+              <input
+                type="text"
+                placeholder="新增夥伴..."
+                value={newCollaborator}
+                onChange={(e) => setNewCollaborator(e.target.value)}
+              />
+              <button onClick={() => {
+                if (newCollaborator.trim()) {
+                  setCollaborators([...collaborators, { id: Date.now(), name: newCollaborator, color: '#e67b88' }]);
+                  setNewCollaborator('');
+                }
+              }}><Plus size={18} /></button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+export default TokyoTripPlanner;
